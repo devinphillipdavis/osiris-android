@@ -33,7 +33,35 @@ class ImeCompositionSession(
     var currentPrivacyAssessment: PrivacyAssessment = PrivacyInputFilter.evaluateField(activeFieldMetadata)
         private set
 
-    val telemetryEvents = mutableListOf<String>()
+    // Immutable empty list: keystroke & input-event logging is permanently disabled.
+    val telemetryEvents: List<String> = emptyList()
+
+    val isOfflineTypingSupported: Boolean = true
+
+    /**
+     * Deliberate user-controlled action to submit explicitly selected text for OSIRIS processing.
+     * Never collects surrounding text automatically, and fails closed on password/sensitive fields.
+     */
+    fun submitSelectedTextForProcessing(
+        selectedText: String,
+        explicitUserTap: Boolean
+    ): String {
+        PrivacyInputFilter.assertIntentConversionPermitted(activeFieldMetadata, explicitUserTap)
+        val trimmed = selectedText.trim()
+        require(trimmed.isNotEmpty()) { "Explicit non-empty text selection is required." }
+        return trimmed
+    }
+
+    /**
+     * Deliberate user-controlled action to insert an explicitly selected OSIRIS result into the editor.
+     */
+    fun insertExplicitlySelectedResult(
+        resultText: String,
+        explicitUserTap: Boolean
+    ): Long {
+        PrivacyInputFilter.assertIntentConversionPermitted(activeFieldMetadata, explicitUserTap)
+        return commitText(resultText, 1)
+    }
 
     fun onStartInputField(metadata: EditorFieldMetadata): PrivacyAssessment {
         activeFieldMetadata = metadata

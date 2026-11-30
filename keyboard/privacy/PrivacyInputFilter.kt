@@ -9,7 +9,10 @@ data class EditorFieldMetadata(
     val hostPackageName: String,
     val inputTypeFlags: Int,
     val isPasswordOrPinVariation: Boolean,
-    val isNoPersonalizedLearning: Boolean = false
+    val isNoPersonalizedLearning: Boolean = false,
+    val imeOptionsFlags: Int = 0,
+    val autofillHints: Set<String> = emptySet(),
+    val windowFlags: Int = 0
 )
 
 @Serializable
@@ -18,7 +21,8 @@ data class PrivacyAssessment(
     val predictionsEnabled: Boolean,
     val telemetryLoggingEnabled: Boolean,
     val osirisIntentConversionAllowed: Boolean,
-    val crossAppExfiltrationBlocked: Boolean
+    val crossAppExfiltrationBlocked: Boolean,
+    val bypassReason: String = "capture_allowed"
 )
 
 /**
@@ -37,6 +41,18 @@ object PrivacyInputFilter {
     const val TYPE_TEXT_VARIATION_VISIBLE_PASSWORD = 0x00000090
     const val TYPE_TEXT_VARIATION_WEB_PASSWORD = 0x000000e0
     const val TYPE_NUMBER_VARIATION_PASSWORD = 0x00000010
+    const val IME_FLAG_NO_PERSONALIZED_LEARNING = 0x01000000
+    const val FLAG_SECURE = 0x00002000
+
+    val SENSITIVE_AUTOFILL_HINTS: Set<String> = setOf(
+        "password",
+        "newPassword",
+        "smsOTPCode",
+        "emailOTPCode",
+        "2faAppOTPCode",
+        "creditCardNumber",
+        "creditCardSecurityCode"
+    )
 
     private val trustedOsirisPackages = setOf(
         "org.osiris.android",
@@ -60,16 +76,50 @@ object PrivacyInputFilter {
         return false
     }
 
+    /**
+     * Spec A.1 bypass predicate ported from `ime_privacy.py`: returns `(mustBypass, reason)`.
+     */
+    fun mustBypassCapture(metadata: EditorFieldMetadata?): Pair<Boolean, String> {
+        if (metadata == null) return true to "no_editor_info"
+        val clazz = metadata.inputTypeFlags and TYPE_MASK_CLASS
+        val variation = metadata.inputTypeFlags and TYPE_MASK_VARIATION
+        if (clazz == TYPE_CLASS_TEXT && (
+                variation == TYPE_TEXT_VARIATION_PASSWORD ||
+                    variation == TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                    variation == TYPE_TEXT_VARIATION_WEB_PASSWORD
+                )
+        ) {
+            return true to "text_password_variation"
+        }
+        if (clazz == TYPE_CLASS_NUMBER && variation == TYPE_NUMBER_VARIATION_PASSWORD) {
+            return true to "number_password_variation"
+        }
+        if (metadata.isPasswordOrPinVariation) {
+            return true to "password_or_pin_flag"
+        }
+        if (metadata.isNoPersonalizedLearning || (metadata.imeOptionsFlags and IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) {
+            return true to "no_personalized_learning"
+        }
+        if (metadata.autofillHints.any { it in SENSITIVE_AUTOFILL_HINTS }) {
+            return true to "sensitive_autofill_hint"
+        }
+        if ((metadata.windowFlags and FLAG_SECURE) != 0) {
+            return true to "flag_secure"
+        }
+        return false to "capture_allowed"
+    }
+
     fun evaluateField(metadata: EditorFieldMetadata): PrivacyAssessment {
-        val sensitive = metadata.isPasswordOrPinVariation || isSensitiveInputType(metadata.inputTypeFlags)
+        val (bypass, reason) = mustBypassCapture(metadata)
         val isTrustedHost = metadata.hostPackageName in trustedOsirisPackages
-        return if (sensitive) {
+        return if (bypass) {
             PrivacyAssessment(
                 isRedactedSensitiveField = true,
                 predictionsEnabled = false,
                 telemetryLoggingEnabled = false,
                 osirisIntentConversionAllowed = false,
-                crossAppExfiltrationBlocked = true
+                crossAppExfiltrationBlocked = true,
+                bypassReason = reason
             )
         } else {
             PrivacyAssessment(
@@ -77,7 +127,8 @@ object PrivacyInputFilter {
                 predictionsEnabled = !metadata.isNoPersonalizedLearning,
                 telemetryLoggingEnabled = false, // Never log raw keystrokes to disk
                 osirisIntentConversionAllowed = true, // Only when user explicitly taps "Send to OSIRIS"
-                crossAppExfiltrationBlocked = !isTrustedHost
+                crossAppExfiltrationBlocked = !isTrustedHost,
+                bypassReason = reason
             )
         }
     }
