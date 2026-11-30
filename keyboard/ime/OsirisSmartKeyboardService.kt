@@ -149,11 +149,16 @@ class OsirisSmartKeyboardService : InputMethodService() {
         super.onStartInput(attribute, restarting)
         val pkg = attribute?.packageName ?: "unknown"
         val inputType = attribute?.inputType ?: PrivacyInputFilter.TYPE_CLASS_TEXT
+        val imeOptions = attribute?.imeOptions ?: 0
+        val noPersonalizedLearning =
+            (imeOptions and PrivacyInputFilter.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         session.onStartInputField(
             EditorFieldMetadata(
                 hostPackageName = pkg,
                 inputTypeFlags = inputType,
-                isPasswordOrPinVariation = PrivacyInputFilter.isSensitiveInputType(inputType)
+                isPasswordOrPinVariation = PrivacyInputFilter.isSensitiveInputType(inputType),
+                isNoPersonalizedLearning = noPersonalizedLearning,
+                imeOptionsFlags = imeOptions
             )
         )
     }

@@ -103,8 +103,11 @@ object PrivacyInputFilter {
         if (metadata.autofillHints.any { it in SENSITIVE_AUTOFILL_HINTS }) {
             return true to "sensitive_autofill_hint"
         }
+        // NOTE: Android InputMethodService (EditorInfo) does NOT receive a foreign host window's
+        // WindowManager.LayoutParams.FLAG_SECURE bit from the OS. `windowFlags` is only populated
+        // when an in-process OSIRIS Activity explicitly passes its own Window.attributes.flags.
         if ((metadata.windowFlags and FLAG_SECURE) != 0) {
-            return true to "flag_secure"
+            return true to "in_process_window_flag_secure"
         }
         return false to "capture_allowed"
     }
