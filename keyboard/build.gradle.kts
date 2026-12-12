@@ -5,10 +5,14 @@ plugins {
 
 android {
     namespace = "org.osiris.android.keyboard"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 33
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     compileOptions {
@@ -35,5 +39,7 @@ dependencies {
     api(project(":dnalang-adapter"))
     api(project(":governance"))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.autofill)
+    implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)
 }
